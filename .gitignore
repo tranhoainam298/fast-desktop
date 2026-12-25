@@ -1,0 +1,43 @@
+# Build/publish outputs
+bin/
+obj/
+artifacts/
+publish/
+build/
+dist/bin/
+*.exe
+*.dll
+*.pdb
+*.zip
+*.nupkg
+*.snupkg
+# Tools and user data
+.vs/
+.idea/
+*.user
+*.suo
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.key
+*.bak
+*.old
+logs/
+backups/
+screenshots/
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+# Generated verification evidence, not source
+tests/*_results.json
+tests/TEST_RESULTS.md
+benchmarks/final_raw.json
+benchmarks/statistics.json
+benchmarks/COMPARISON.md
+# Historical local-only context
+references/upstream-release-manifest-2.2.json
+references/upstream-skill-2.2.md
+node_modules/

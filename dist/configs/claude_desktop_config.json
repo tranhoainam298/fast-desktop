@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "fast-desktop": {
+      "command": "C:/path/to/fresh-build/fast-desktop.exe",
+      "args": [
+        "--mcp"
+      ]
+    }
+  }
+}

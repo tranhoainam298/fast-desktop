@@ -1,0 +1,6 @@
+# Example only. Replace the path with the intended local binary.
+[mcp_servers.fast-desktop]
+command = "C:/path/to/fresh-build/fast-desktop.exe"
+args = ["--mcp"]
+startup_timeout_sec = 15
+tool_timeout_sec = 60

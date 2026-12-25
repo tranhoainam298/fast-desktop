@@ -1,0 +1,5 @@
+{
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0"
+  }
+}

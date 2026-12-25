@@ -1,0 +1,5 @@
+# Preserve byte-exact tested source for SHA-bound local build evidence.
+*.cs -text
+*.csproj -text
+global.json -text
+packages.lock.json -text
