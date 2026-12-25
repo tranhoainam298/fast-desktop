@@ -1,51 +1,35 @@
+# Build a fresh standalone Windows x64 Rust candidate. No desktop input or installation.
 [CmdletBinding()]
-param(
-    [string]$OutputDirectory = ("artifacts/candidate-" + [DateTime]::UtcNow.ToString('yyyyMMddTHHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)),
-    [string]$Dotnet = 'dotnet'
-)
-$ErrorActionPreference = 'Stop'
+param([string]$OutputDirectory = '', [switch]$Offline)
+$ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
-if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Windows build required.' }
-$root = [IO.Path]::GetFullPath($PSScriptRoot)
-$artifactRoot = [IO.Path]::GetFullPath((Join-Path $root 'artifacts'))
-if (-not (Test-Path -LiteralPath $artifactRoot)) { New-Item -ItemType Directory -Path $artifactRoot | Out-Null }
-if ((Get-Item -LiteralPath $artifactRoot).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked artifact directories are unsupported.' }
-$out = if ([IO.Path]::IsPathRooted($OutputDirectory)) { [IO.Path]::GetFullPath($OutputDirectory) } else { [IO.Path]::GetFullPath((Join-Path $root $OutputDirectory)) }
-if (-not $out.StartsWith($artifactRoot + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) { throw 'Output directory must be under artifacts/.' }
-if (Test-Path -LiteralPath $out) { throw 'Choose a fresh output directory. Existing builds will not be overwritten.' }
-# Require a direct child of artifacts to prevent unexpected link traversal.
-if ([IO.Path]::GetDirectoryName($out) -ne $artifactRoot) { throw 'Use a direct child of artifacts/.' }
-$project = Join-Path $root 'fast-desktop.csproj'
-if (-not (Test-Path -LiteralPath (Join-Path $root 'packages.lock.json') -PathType Leaf)) { throw 'Missing packages.lock.json; obtain the reviewed lock file before rebuilding.' }
-$files = @(Get-ChildItem -LiteralPath $root -File | Where-Object { $_.Extension -in '.cs','.csproj' -or $_.Name -in 'packages.lock.json','global.json' } | Sort-Object Name)
-if (($files | Where-Object Extension -eq '.cs').Count -lt 8) { throw 'Source files missing.' }
-$before = @($files | ForEach-Object { [ordered]@{ path = $_.Name; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } })
-$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-$env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
-Push-Location $root
+$root=$PSScriptRoot
+if ($env:OS -ne 'Windows_NT') { throw 'Fast Desktop currently targets Windows x64.' }
+if (-not $OutputDirectory) { $OutputDirectory=Join-Path $root ('artifacts/rust-'+[DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,6)) }
+$out=[IO.Path]::GetFullPath($OutputDirectory)
+if (Test-Path -LiteralPath $out) { throw 'Output directory must be new. Do not overwrite a previous executable.' }
+$cargo=Get-Command cargo -ErrorAction Stop
+$oldFlags=$env:CARGO_ENCODED_RUSTFLAGS
+$oldPlain=$env:RUSTFLAGS
 try {
-    $sdk = & $Dotnet --version
-    if ($LASTEXITCODE -ne 0 -or $sdk -notmatch '^10\.') { throw "A supported .NET 10 SDK is required; detected $sdk" }
-    $argsList = @('publish',$project,'-c','Release','-r','win-x64','--self-contained','false','-o',$out,'--nologo','-p:PublishSingleFile=true','-p:NuGetAudit=true','-p:NuGetAuditMode=all','-p:RestoreLockedMode=true','-warnaserror')
-    & $Dotnet @argsList
-    if ($LASTEXITCODE -ne 0) { throw "Publish failed: $LASTEXITCODE. No success manifest written." }
-    $binary = Join-Path $out 'fast-desktop.exe'
-    if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw 'Publish did not produce its executable.' }
-    $after = @($files | ForEach-Object { [ordered]@{ path = $_.Name; sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash } })
-    if (($before | ConvertTo-Json -Depth 4 -Compress) -ne ($after | ConvertTo-Json -Depth 4 -Compress)) { throw 'Source changed during build.' }
-    $manifest = [ordered]@{
-        schema = 1
-        status = 'BUILD_ONLY_NOT_RELEASE_VERIFIED'
-        createdUtc = [DateTime]::UtcNow.ToString('o')
-        sdk = [string]$sdk
-        target = 'win-x64 framework-dependent'
-        binary = 'fast-desktop.exe'
-        binary_sha256 = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash
-        binary_size = (Get-Item -LiteralPath $binary).Length
-        sources = $before
-    }
-    $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $out 'build-manifest.json') -Encoding utf8
-    Write-Host "Build candidate ready: $out"
-    Write-Host 'No GUI, security or release certification implied.'
-}
-finally { Pop-Location }
+    # Remap source, Windows user and registry paths before compiling public binaries.
+    $homePath=[Environment]::GetFolderPath('UserProfile')
+    $cargoHome=if ($env:CARGO_HOME) { [IO.Path]::GetFullPath($env:CARGO_HOME) } else { Join-Path $homePath '.cargo' }
+    $flags=@("--remap-path-prefix=$root=/fast-desktop-src","--remap-path-prefix=$($root.Replace('\','/'))=/fast-desktop-src","--remap-path-prefix=$cargoHome=/cargo-home","--remap-path-prefix=$($cargoHome.Replace('\','/'))=/cargo-home","--remap-path-prefix=$homePath=/build-home","--remap-path-prefix=$($homePath.Replace('\','/'))=/build-home")
+    $env:CARGO_ENCODED_RUSTFLAGS=$flags -join [char]31
+    $env:RUSTFLAGS=$null
+    $target=Join-Path $root 'target'
+    Push-Location $root
+    try {
+        $args=@('+1.100.0','build','--release','--locked','--target','x86_64-pc-windows-msvc','--target-dir',$target)
+        if($Offline){$args+='--offline'}
+        & $cargo.Source @args
+        if($LASTEXITCODE -ne 0){throw 'Cargo build failed.'}
+        $exe=Join-Path $target 'x86_64-pc-windows-msvc/release/fast-desktop.exe'
+        if(-not (Test-Path -LiteralPath $exe -PathType Leaf)){throw 'Rust build executable missing.'}
+        New-Item -ItemType Directory -Path $out -ErrorAction Stop | Out-Null
+        Copy-Item -LiteralPath $exe -Destination (Join-Path $out 'fast-desktop.exe')
+        Get-FileHash -LiteralPath (Join-Path $out 'fast-desktop.exe') -Algorithm SHA256 | Format-List
+        Write-Host "Fresh standalone executable: $out"
+    } finally { Pop-Location }
+} finally { $env:CARGO_ENCODED_RUSTFLAGS=$oldFlags; $env:RUSTFLAGS=$oldPlain }

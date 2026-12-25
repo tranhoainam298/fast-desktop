@@ -50,6 +50,7 @@ def main():
     p.add_argument("--exe",type=Path,required=True)
     p.add_argument("--evidence",type=Path,required=True)
     p.add_argument("--only-calculator",action="store_true")
+    p.add_argument("--identity-target",action="store_true",help="Use candidate hwnd:HWND:PID selector only for owned windows")
     args=p.parse_args()
     require(args.ack_visible_demo,"Explicit authorization required")
     require(not args.evidence.exists(),"Fresh evidence path required")
@@ -87,13 +88,15 @@ def main():
                         matches=[x for x in windows() if x["Hwnd"]==w["Hwnd"] and x["ProcessId"]==w["ProcessId"]]
                         require(len(matches)==1,"Owned window no longer exists")
                         return matches[0]
+                    def query(w):
+                        return f'hwnd:{w["Hwnd"]}:{w["ProcessId"]}' if args.identity_target else w["Title"]
                     def foreground(w):
                         new=exact(w)
-                        d=tool("focus",{"query":new["Title"]},ok=False)
+                        d=tool("focus",{"query":query(new)},ok=False)
                         require(status_of(d)=="VERIFIED" and details_of(d)["hwnd"]==w["Hwnd"],"Windows declined focus; no input sent")
                         return exact(w)
                     def observe(w):
-                        d=tool("inspect_window",{"window":exact(w)["Title"],"maxNodes":128,"maxDepth":8},ok=False)
+                        d=tool("inspect_window",{"window":query(exact(w)),"maxNodes":128,"maxDepth":8},ok=False)
                         return d,details_of(d).get("elements",[])
                     def wait_until(pred,timeout=6):
                         end=time.monotonic()+timeout
@@ -116,7 +119,7 @@ def main():
                             expected="Fast Desktop QA - tiếng Việt - 😀"
                             for action,payload in [("key",{"combo":"ctrl+a"}),("type",{"text":expected}),("key",{"combo":"ctrl+s"})]:
                                 current=exact(w);require(textfile.stem in current["Title"] and current["IsForeground"] and not current["IsMinimized"],"Scratch document no longer foreground")
-                                tool(action,{"target":current["Title"],**payload})
+                                tool(action,{"target":query(current),**payload})
                             def saved():
                                 try:return textfile.read_text(encoding="utf-8-sig")==expected
                                 except (OSError,UnicodeError):return False
@@ -140,7 +143,7 @@ def main():
                             # The only navigation is into an existing synthetic child directory.
                             for action,payload in [("key",{"combo":"ctrl+l"}),("type",{"text":str(child)}),("key",{"combo":"enter"})]:
                                 current=exact(w);require(parent.name in current["Title"] and current["IsForeground"] and not current["IsMinimized"],"Scratch Explorer window changed")
-                                tool(action,{"target":current["Title"],**payload})
+                                tool(action,{"target":query(current),**payload})
                             require(wait_until(lambda:child.name in exact(w)["Title"]), "Explorer child title not observed")
                             r["independent_child_window"]=True;r["result"]="PASS"
                         except Exception as exc:r["result"]="FAIL_OR_BLOCKED";r["error"]=str(exc)
@@ -167,7 +170,7 @@ def main():
                         if len(selectors)==len(required_ids):
                             for i in required_ids:
                                 current=exact(w);require(current["IsForeground"] and not current["IsMinimized"],"Calculator not foreground")
-                                tool("click_element",{"window":current["Title"],"element":selectors[i]})
+                                tool("click_element",{"window":query(current),"element":selectors[i]})
                             r["invocations_dispatched"]=5
                             r["result"]="DISPATCHED_NOT_VALUE_VERIFIED"
                         else:
@@ -176,13 +179,13 @@ def main():
                             for key in ("esc","7","8"):
                                 current=exact(w)
                                 require(current["IsForeground"] and not current["IsMinimized"],"Calculator lost focus")
-                                result=tool("key",{"target":current["Title"],"combo":key},ok=False)
+                                result=tool("key",{"target":query(current),"combo":key},ok=False)
                                 r.setdefault("key_results",[]).append({"combo":key,"status":status_of(result),"error":result.get("ErrorCode",result.get("errorCode"))})
                                 require(status_of(result)=="DISPATCHED","Calculator key rejected: "+str(result.get("ErrorCode",result.get("errorCode"))))
                             time.sleep(.3)
                             current=exact(w);require(current["IsForeground"] and not current["IsMinimized"],"Calculator lost focus before capture")
                             name="qa-calculator-"+nonce+".png"
-                            shot=tool("screenshot",{"target":current["Title"],"outputPath":name,"maxWidth":640,"maxHeight":640})
+                            shot=tool("screenshot",{"target":query(current),"outputPath":name,"maxWidth":640,"maxHeight":640})
                             meta=details_of(shot)
                             expect=Path(os.environ["LOCALAPPDATA"])/"FastDesktop"/"Screenshots"/name
                             require(Path(meta["path"]).resolve()==expect.resolve(),"Unexpected calculator capture path")

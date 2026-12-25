@@ -1,22 +1,7 @@
-# Release checklist (not completed by a build)
+# Release checklist
 
-The candidate may be reviewed privately; no public repository or binary release is authorized by this document. A preview and a stable release have different gates.
-
-## Preview validation
-
-- Fresh .NET 10 build using the pinned SDK and reviewed NuGet lock file (review and regenerate it deliberately when upgrading the SDK); exact executable SHA-256 and checked source manifest.
-- Non-GUI protocol/scheduling tests with evidence tied to that executable.
-- Dependency audit, secret/privacy scan, portable config templates.
-- No stale benchmark claims, generated binaries, screenshots, local logs or user paths in source.
-
-A preview package can be assembled locally for review only after hash-bound non-GUI test evidence passes. It is not a stable release or permission to distribute.
-
-## Stable release gate (all required)
-
-- Verified GUI regression on an authorized dedicated interactive Windows test host, using a disposable fixture and the exact same binary; confirm multi-window targeting, input safety, timeout-before/after-start behavior, Unicode, screenshots, and recovery.
-- Verify real local MCP-client compatibility, IPC isolation, same-session restrictions and simultaneous-agent contention.
-- Resolve any remaining dependency vulnerabilities, security findings and known incomplete tests.
-- Verify contributor ownership and licensing; obtain owner's approval for the license and public distribution.
-- Review resulting archive, developer paths, secrets and included license/third-party notices.
-
-CLI packaging and verifier reject absent, mismatched, failing, incomplete, duplicate, or stale evidence; the isolated GUI suite is only a narrow smoke check, not full GUI or multi-client regression. Automated success cannot replace the manual security/ownership review. Do not label the result production-ready merely because source compiles or CI passes.
+1. Review Rust source changes, `Cargo.lock`, and third-party notices. Build a new privacy-remapped native Windows x64 executable with `pwsh -File build.ps1 -OutputDirectory artifacts/<fresh-dir>` (Rustup with MSVC build tools and Windows SDK). Run `cargo +1.100.0 test --locked`.
+2. Run `python -B tests/test_gesture_contracts.py --exe <exe> --evidence <fresh-json>`, `python -B tests/test_invalid_matrix.py --ack-no-daemon --exe <exe> --evidence <fresh-json>` and `python -B tests/test_ipc_repeat.py --exe <exe> --evidence <fresh-json> --runs 40 --workers 4`; scoped daemon must be absent. Run independent SDK smoke/stress and the privacy scanner. Interactive tests are opt-in, local, owned scratch windows only; no GUI input in hosted CI.
+3. Use `python -B tests/test_rust_release_privacy.py --source-tree .` after committing source. Verify candidate SHA and build a fresh allowlisted ZIP with `python -B package_rust.py --exe <exe> --expected-sha256 <sha> --output <fresh-release-dir>`. It packs the exact reviewed executable and committed public docs/notices, checks internal and external SHA256SUMS.txt, and excludes private logs or runtime paths. Verify `python -B tests/test_rust_release_privacy.py --zip <zip> --expected-sha256 <sha>`.
+4. Require Windows CI on the exact release commit, then create a new prerelease tag with ZIP/checksum. Verify public asset checksums. No automatic public release, source check bypass, overwritten historical tag, or claim of stable security certification.
+5. Keep local GUI evidence separate from the distribution. Publish measurement scopes, aggregate results and exact binary hashes, never private screenshots or titles. Review remaining cross-account, remote ACL, long-input, and provider coverage limits.

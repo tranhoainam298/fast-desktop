@@ -1,5 +1,8 @@
-# Preserve byte-exact tested source for SHA-bound local build evidence.
+# Keep exact reviewed Rust and fixture source bytes for build evidence.
+*.rs -text
+*.toml -text
+Cargo.lock -text
 *.cs -text
 *.csproj -text
-global.json -text
-packages.lock.json -text
+THIRD_PARTY_NOTICES.md -text
+third-party-notices/** -text

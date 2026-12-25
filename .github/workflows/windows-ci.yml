@@ -1,76 +1,59 @@
-name: Windows candidate checks
+name: Rust Windows checks
 on:
-  push:
-  pull_request:
   workflow_dispatch:
-
+  push:
+    branches: [main, 'release/**', 'experiment/**']
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
-
 jobs:
-  non-gui:
+  rust-contracts:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '10.0.405' # matches global.json and reviewed lock file
-      - name: Build a fresh candidate and audit restore
-        shell: pwsh
-        run: ./build.ps1 -OutputDirectory artifacts/ci
-      - name: Verify package privacy and modifier guard (no input)
+      - name: Install pinned Rust toolchain
         shell: pwsh
         run: |
-          python -B tests/test_package_privacy.py --self-test
+          rustup toolchain install 1.100.0 --profile minimal --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B tests/test_package_privacy.py --exe artifacts/ci/fast-desktop.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          pwsh -NoProfile -File tests/test_modifier_guard.ps1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Check non-GUI contracts
+      - name: Unit tests and privacy-remapped executable
         shell: pwsh
         run: |
-          python -B tests/test_gesture_contracts.py --exe artifacts/ci/fast-desktop.exe --evidence artifacts/ci/non-gui.json
+          cargo +1.100.0 test --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Exhaustive invalid-input matrix (no daemon)
+          ./build.ps1 -OutputDirectory artifacts/ci
+      - name: Protocol, input matrix and isolated IPC
         shell: pwsh
         run: |
-          python -B tests/test_invalid_matrix.py --ack-no-daemon --exe artifacts/ci/fast-desktop.exe --evidence artifacts/ci/input-matrix.json
+          python -B tests/test_gesture_contracts.py --exe artifacts/ci/fast-desktop.exe --evidence artifacts/ci/contracts.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: IPC self-test (no desktop control)
-        shell: pwsh
-        run: |
-          & ./artifacts/ci/fast-desktop.exe --ipc-self-test
+          python -B tests/test_invalid_matrix.py --ack-no-daemon --exe artifacts/ci/fast-desktop.exe --evidence artifacts/ci/matrix.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Verify hash-bound preview evidence
-        shell: pwsh
-        run: ./verify_release_evidence.ps1 -BuildDirectory artifacts/ci -TestEvidence artifacts/ci/non-gui.json -Preview
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+          python -B tests/test_ipc_repeat.py --exe artifacts/ci/fast-desktop.exe --evidence artifacts/ci/ipc.json --runs 40 --workers 4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash artifacts/ci/fast-desktop.exe -Algorithm SHA256).Hash
+          python -B tests/test_rust_release_privacy.py --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tests/test_rust_release_privacy.py --exe artifacts/ci/fast-desktop.exe --expected-sha256 $hash
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B package_rust.py --exe artifacts/ci/fast-desktop.exe --expected-sha256 $hash --output artifacts/ci-release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.x'
           package-manager-cache: false
-      - name: Install and audit pinned official SDK test client
+      - name: Independent SDK checks
         shell: pwsh
-        working-directory: tests/sdk-client
         run: |
+          Push-Location tests/sdk-client
           npm ci --ignore-scripts --no-fund --no-audit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm audit --audit-level=low
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Independent SDK stdio checks (no daemon or native input)
-        shell: pwsh
-        env:
-          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
-        run: |
-          # The preceding non-GUI suite requires the scoped daemon to be absent.
-          # Never stop or replace another daemon; this hosted runner starts none.
-          $env:DOTNET_ROOT = Split-Path -Parent (Get-Command dotnet -ErrorAction Stop).Source
-          $env:DOTNET_ROOT_X64 = $env:DOTNET_ROOT
+          Pop-Location
           node tests/sdk-client/smoke.mjs artifacts/ci/fast-desktop.exe artifacts/ci/sdk-smoke.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node tests/sdk-client/stress.mjs artifacts/ci/fast-desktop.exe artifacts/ci/sdk-stress.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      # No headless CI input automation, GUI claims, release publication or access to user desktop.

@@ -62,9 +62,8 @@ Run only with no candidate daemon for non-GUI checks:
 ```powershell
 python -B tests/test_invalid_matrix.py --ack-no-daemon --exe artifacts/local-preview/fast-desktop.exe --evidence artifacts/local-preview/input-matrix.json
 python -B tests/test_ipc_repeat.py --exe artifacts/local-preview/fast-desktop.exe --evidence artifacts/local-preview/ipc-repeat-stress.json --workers 4 --runs 40
-pwsh -NoProfile -File tests/test_modifier_guard.ps1
-python -B tests/test_package_privacy.py --self-test
-python -B tests/test_package_privacy.py --exe artifacts/local-preview/fast-desktop.exe
+python -B tests/test_rust_release_privacy.py --self-test
+python -B tests/test_rust_release_privacy.py --exe artifacts/local-preview/fast-desktop.exe --expected-sha256 <sha>
 ```
 
 Visible, opt-in scratch fixtures (no personal data; never run concurrently against one physical desktop):
@@ -77,3 +76,5 @@ python -B tests/test_manual_desktop_apps.py --ack-visible-demo --exe artifacts/l
 ```
 
 Optional Office smoke requires locally installed Word/Excel and existing python-docx/openpyxl packages. It creates two new test documents and independently verifies saved values: use `tests/test_manual_office.py --ack-visible-demo --exe <candidate.exe> --office-dir <office-install-directory> --evidence <fresh-json>`. These are exploratory app compatibility checks, not universal UIA certification. If Calculator captures a targeted image, review it locally and clean only that unique test PNG; do not share raw desktop captures.
+
+The .NET 10 SDK is required only to build optional WinForms **test fixtures**; it is not needed to run the standalone Rust product. `--identity-selector` and `--identity-target` exercise the Rust HWND/PID targeting and mismatched-PID refusal. `test_manual_public_sites.py` visits public pages in a fresh disposable Chrome profile; it does not sign in or write account data.

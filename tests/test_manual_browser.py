@@ -1,5 +1,5 @@
 """Opt-in browser navigation smoke against a private loopback HTTP fixture.
-Creates an empty disposable Chrome profile, never a personal/default profile.
+Creates an empty disposable Chromium browser profile, never a personal/default profile.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def main():
     require(args.ack_visible_demo, "Explicit authorization for a new visible browser profile is required")
     require(not args.evidence.exists(), "Fresh evidence required")
     exe, chrome = args.exe.resolve(strict=True), args.chrome.resolve(strict=True)
-    require(chrome.name.lower()=="chrome.exe", "Expected Chrome executable")
+    require(chrome.name.lower() in ("chrome.exe","msedge.exe"), "Expected Chrome or Microsoft Edge executable")
     pipe = query_pipe_name(exe)
     assert_pipe_absent(pipe)
     nonce = uuid.uuid4().hex

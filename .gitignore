@@ -41,3 +41,5 @@ benchmarks/COMPARISON.md
 references/upstream-release-manifest-2.2.json
 references/upstream-skill-2.2.md
 node_modules/
+
+/target/

@@ -1,12 +1,9 @@
 # Troubleshooting
 
-- **DAEMON_UNAVAILABLE**: confirm the intended binary is running in the locally authorized interactive user session and exactly the correct configuration is set. The connect phase is capped at 1,000 ms (or a shorter requested timeout), separately from execution/response timing. Do not try a local fallback or bypass permissions.
-- **Desktop/session errors**: stop and rerun from the intended Windows user session when authorized. Do not increase desktop access rights or run as administrator to bypass isolation.
-- **Timeout / UNKNOWN_OUTCOME**: an already-started action may have completed. Inspect the actual app state before making another request; do not blindly retry.
-- **TARGET_NOT_FOUND / focus lost**: re-list windows and retry only after verifying the exact target belongs to the intended workflow.
-- **Screenshot unavailable**: supply an explicit target; verify a named target is unique, foreground and visible and output is inside the allowed screenshot directory; do not fall back to full-screen capture without an explicit request.
-- **Client discovery/handshake failures**: inspect the client and server's negotiated/supported protocol; don't silently claim compatibility. Standard output is reserved for JSON-RPC messages, diagnostics go to standard error.
-- **Build fails**: use a fresh output directory and the supported .NET 10 SDK. The build status is not a release gate. Check dependency audit findings instead of suppressing them.
-- **Old installed version**: the candidate is separate from any client-installed version. Compare the actual binary/version and config; never overwrite an installed binary to diagnose a candidate.
+- **No daemon:** verify that your trusted Windows executable and configured MCP command refer to the same build. Run `fast-desktop.exe status`. Start `fast-desktop.exe daemon` yourself in the authorized interactive user session, not elevated. Stop only your own older daemon normally if it conflicts. Do not bypass access checks.
+- **Duplicate titles:** call list_windows and use `hwnd:<Hwnd>:<ProcessId>` from the fresh snapshot. Recheck focus before input; a selector is not permission.
+- **UIA missing controls or timeout:** try a bounded observation, then authorized targeted screenshot if necessary. An incomplete tree is not proof a control is absent, and a dispatched event is not verification. If timeout or unknown outcome, inspect instead of retrying.
+- **Coordinates:** capture the exact foreground window, inspect the image and returned dimensions. Targeted scroll/drag are window-relative; click is physical screen coordinates. Do not guess from resized screenshots.
+- **Version/connection:** `--ipc-self-test` exercises isolated pipes only; it does not prove GUI operation. Check that the local client supports a discovered MCP version and uses `--mcp`. A skill alone does not connect the desktop.
 
-Share only sanitized diagnostic logs with the project owner.
+Use the non-mutating helper `pwsh -File dist/scripts/doctor.ps1 -ExePath <trusted-exe>`; it does not launch a daemon. Report reproducible problems without private screen or file data. See [SECURITY.md](../SECURITY.md).

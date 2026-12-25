@@ -45,6 +45,7 @@ def png_info(path):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--ack-visible-demo", action="store_true")
+    p.add_argument("--identity-selector",action="store_true",help="Also check exact HWND/PID selector and reject mismatched PID")
     p.add_argument("--exe", type=Path, required=True)
     p.add_argument("--fixture", type=Path, required=True)
     p.add_argument("--evidence", type=Path, required=True)
@@ -113,6 +114,15 @@ def main():
                     f=tool("focus",{"query":title},ok=False)
                     require(status_of(f)=="VERIFIED" and details_of(f)["hwnd"]==initial["hwnd"],"Focus not granted; no input")
                     checks["focus"]=True
+                    if args.identity_selector:
+                        row=owned(); identity=f'hwnd:{row["Hwnd"]}:{row["ProcessId"]}'
+                        wrong=f'hwnd:{row["Hwnd"]}:{row["ProcessId"]+1}'
+                        before_identity=read()
+                        result=tool("click",{"target":wrong,**before_identity["buttonCenter"]},ok=False)
+                        require(status_of(result) not in ("DISPATCHED","VERIFIED") and read()["clicks"]==before_identity["clicks"],"Mismatched PID was not rejected")
+                        observed=tool("inspect_window",{"window":identity})
+                        require(details_of(observed)["hwnd"]==row["Hwnd"],"Exact selector resolved the wrong window")
+                        checks["exact_selector_and_wrong_pid_guard"]=True
                     view=tool("inspect_window",{"window":title})
                     require(details_of(view)["hwnd"]==initial["hwnd"] and
                             any(e.get("name")=="QA action" for e in details_of(view)["elements"]),"Missing observed button")

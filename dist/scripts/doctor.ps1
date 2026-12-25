@@ -49,12 +49,12 @@ try {
             $report.next_step = 'If authorized, start the same executable with daemon in your interactive session, then rerun doctor.'
         } else {
             $report.daemon = 'probe_failed'
-            $report.next_step = 'Check .NET Windows Desktop Runtime, matching binary/daemon, and the local permission boundary.'
+            $report.next_step = 'Check the trusted standalone Rust executable, matching binary/daemon, and the local permission boundary.'
         }
     }
 } catch {
     $report.daemon = 'probe_failed'
-    $report.next_step = 'Check executable trust, .NET Windows Desktop Runtime, and the local permission boundary.'
+    $report.next_step = 'Check executable trust, the trusted standalone Rust executable, and the local permission boundary.'
 } finally {
     $p.Dispose()
 }

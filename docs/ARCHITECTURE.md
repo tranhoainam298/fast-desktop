@@ -1,32 +1,14 @@
-# Architecture
+# Rust architecture
 
-The local architecture has two roles. The MCP bridge reads JSON-RPC over standard input/output, validates request shape and relays supported tool requests. The resident daemon is a separate explicitly started process on the authorized interactive Windows desktop. It serializes desktop work via bounded scheduling, dispatches Win32/Uia operations through its desktop worker, and returns structured results.
+One native Windows x64 executable runs as a local stdio MCP bridge, explicitly launched interactive daemon, CLI, or bounded UI Automation worker. The executable contains no C# runtime or fallback.
 
-```text
-Trusted local MCP client
-        | stdio JSON-RPC
-Local bridge (--mcp)
-        | local named-pipe IPC
-Authorized interactive daemon
-        | bounded scheduling / deadline handling
-Desktop controller + UI Automation worker
-        | Windows desktop APIs
-User's interactive desktop
-```
+- `src/mcp.rs`: legacy/modern JSON-RPC discovery, schema validation, bounded input frames and deadlines; cached immutable tools/list results.
+- `src/ipc.rs`: user/session-scoped native named pipe, peer identity checks, local-only ACL and bounded queue, overlapped cancellable I/O. Actual desktop dispatch is serialized across clients.
+- `src/native.rs`: live foreground, window identity, geometry and modifier checks, Win32 keyboard/mouse dispatch, explicit `hwnd:<Hwnd>:<ProcessId>` targeting, scroll/drag/swipe and browser navigation. Input settling is intentional where measured app compatibility requires it.
+- `src/uia.rs`: bounded read-only tree inspection and eligible control invocation via one-shot isolated COM worker. On an unconfirmed worker exit, desktop actions are quarantined; no automatic replay of uncertain side effects.
+- `src/capture.rs`: GDI visible-screen capture and PNG resizing, explicit target and bounded output, destination path and collision checks.
+- `src/common.rs`, `src/main.rs`: common result/status/version contract, CLI and daemon dispatch.
 
-No server is reachable over HTTP. The intended security boundary is one authenticated Windows user and session; there is no sandbox between trusted same-user clients. Cross-session access and fallback input without the daemon are unsupported.
+Clients share one desktop, not multiple isolated virtual desktops. A batch is ordered, not atomic. Screen coordinates are physical virtual-desktop pixels for clicks; targeted scroll/drag use window-relative coordinates as specified by discovered tool schemas. Never infer click coordinates from resized images without the returned geometry.
 
-## Source organization
-
-- `Program.cs`: entry points and mode selection.
-- `McpServer.cs`: MCP request dispatch, contracts and response formatting.
-- `IpcBridge.cs`: named-pipe client/server and scheduling.
-- `ActionRouter.cs`: dispatch, validation and batch processing.
-- `DesktopController.cs`, `NativeMethods.cs`: interactive desktop, Win32 and UIA operations.
-- `PointerActions.cs`, `ScreenCapture.cs`: targeted pointer actions and image capture.
-
-Read code for exact limits. The pipe connection phase is separately capped at 1,000 ms (or the shorter request timeout); it is not the native action deadline. Batch preflight checks input structure and static argument values, not the live target state. A queued request can be discarded before starting; once input/native execution has begun, the outcome can be uncertain and hardware input cannot be rolled back. A timeout, focus loss or failed verification must be surfaced as such.
-
-## Testing boundary
-
-The non-GUI CI gate tests the bridge/protocol contract and IPC logic but cannot certify physical pointer behavior, Unicode typing, window focus, all monitor layouts, or multi-agent orchestration. Test those only on an authorized dedicated interactive Windows fixture.
+[Security boundary](../SECURITY.md) | [Integration](MCP_INTEGRATION.md) | [Verification](VERIFICATION.md)
